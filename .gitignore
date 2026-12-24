@@ -6,3 +6,4 @@ dist/ZheheiSansTW-Bold.ttf
 __pycache__/
 .pytest_cache/
 .DS_Store
+dist/custom/

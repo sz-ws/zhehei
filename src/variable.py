@@ -29,28 +29,36 @@ def _names(font: TTFont, en: str, zh: str) -> int:
     return name_id
 
 
+def shape_masters() -> tuple[list[dict[str, float]], VariationModel]:
+    """圖形的主版：字重 × 字寬的九個端點，加上最寬字距。"""
+    locations = [{t: v for t, v in (("wght", w), ("wdth", d)) if v} for w, d in product((0, -1, 1), (0, -1, 1))]
+    locations.append({"IDSP": 1})
+    return locations, VariationModel(locations, axisOrder=["wght", "wdth", "IDSP"])
+
+
+def set_deltas(font: TTFont, name: str, model: VariationModel, masters: list[tuple[object, int]]) -> None:
+    """把各主版（外形, 字寬）的差值寫進 gvar。"""
+    coords = []
+    for glyph, width in masters:
+        points = [tuple(p) for p in glyph.getCoordinates(font["glyf"])[0]]
+        coords.append(GlyphCoordinates([*points, (0, 0), (width, 0), (0, 0), (0, 0)]))
+    if len({len(c) for c in coords}) != 1:
+        raise ValueError(f"{name}：各主版節點數不同")
+    deltas = model.getDeltas(coords)
+    font["gvar"].variations[name] = [
+        TupleVariation(support, [tuple(map(round, p)) for p in delta])
+        for support, delta in zip(model.supports[1:], deltas[1:])
+        if any(any(map(round, p)) for p in delta)
+    ]
+
+
 def vary_shapes(font: TTFont) -> None:
     """在各主版重量一次尺寸，把差值寫進 gvar。"""
     cmap = font.getBestCmap()
-    locations = [{t: v for t, v in (("wght", w), ("wdth", d)) if v} for w, d in product((0, -1, 1), (0, -1, 1))]
-    locations.append({"IDSP": 1})
-    model = VariationModel(locations, axisOrder=["wght", "wdth", "IDSP"])
+    locations, model = shape_masters()
     masters = [MaskShapes(cmap, font.getGlyphSet(location=loc, normalized=True)).all() for loc in locations]
-    glyf = font["glyf"]
     for name in masters[0]:
-        coords = []
-        for master in masters:
-            glyph, width = master[name]
-            points = [tuple(p) for p in glyph.getCoordinates(glyf)[0]]
-            coords.append(GlyphCoordinates([*points, (0, 0), (width, 0), (0, 0), (0, 0)]))
-        if len({len(c) for c in coords}) != 1:
-            raise ValueError(f"{name}：各主版節點數不同")
-        deltas = model.getDeltas(coords)
-        font["gvar"].variations[name] = [
-            TupleVariation(support, [tuple(map(round, p)) for p in delta])
-            for support, delta in zip(model.supports[1:], deltas[1:])
-            if any(any(map(round, p)) for p in delta)
-        ]
+        set_deltas(font, name, model, [m[name] for m in masters])
 
 
 def add_mask_axis(font: TTFont) -> None:

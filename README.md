@@ -6,7 +6,7 @@
 
 **會自行打碼的中文字型。** 換上字型，姓名、身分證字號、手機、地址即顯示為黑條。無需 JavaScript。
 
-[下載](#下載) · [使用](#使用) · [可變軸](#可變軸) · [限制](#限制) · [English](#english)
+[下載](#下載) · [使用](#使用) · [可變軸](#可變軸) · [自訂圖形](#自訂圖形) · [限制](#限制) · [English](#english)
 
 <img src="docs/typing.gif" width="860" alt="同一段字同步輸入：上半一般顯示，下半遮黑體將名字、身分證字號、手機與地址換成黑條">
 
@@ -84,6 +84,26 @@
 - 字重：`ExtraLight` 200、`Light` 300、`Regular` 400、`Medium` 500、`SemiBold` 600、`Bold` 700、`Heavy` 900
 - 例：`Bold`、`Tile Regular`、`Alias Medium`
 
+## 自訂圖形
+
+墨條可換成自己的圖案，或字型內的任一個字。直接修改現成的字型，約 15 秒，不需底字，也不必重新建置。
+
+<img src="docs/covers.png" width="860" alt="同一段姓名與手機，依序以墨條、貓掌、塗鴉、「喵」字打碼">
+
+```bash
+pip install -r requirements.txt
+python cover.py covers/paw.svg          # 用 SVG
+python cover.py 喵 --name Meow          # 用一個字
+```
+
+完成的字型在 `dist/custom/`，家族名稱另外加上 `Paw`、`Meow`，可與原版同時安裝。
+
+- SVG 須為單色外框。線條與文字請先轉為外框，群組請先合併成路徑。
+- 圖案等比縮放至一個字的大小，每個打碼的字各放一個；數字較窄，圖案隨之縮小。
+- 只取代墨條，其餘四種樣式不變。打碼規則與字寬也不變。
+- 鏤空或太細的圖案不影響安全性：原字已換掉，不是蓋在下面。
+- 網頁用可加 `--font dist/ZheheiSansTWFull-Regular.woff2`，輸出同為 woff2。`zhehei.css` 的 `@font-face` 須改指向新檔。
+
 ## 限制
 
 - 身分證字號、手機、地址須輸入完整才會打碼，輸入途中照常顯示。錄影或分享螢幕時，請貼上整段文字，避免逐字輸入。
@@ -121,4 +141,4 @@ pytest tests && python tests/measure.py
 
 ## English
 
-Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, cards and emails. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, only about 1,250 common given names are recognised; a value that wraps across lines is not masked; and the original text shows until the web font has loaded. Based on Zev Hei TC, licensed under the OFL 1.1.
+Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, cards and emails. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, only about 1,250 common given names are recognised; a value that wraps across lines is not masked; and the original text shows until the web font has loaded. To use your own cover instead of the black bar, run `python cover.py your.svg`, or pass a single character. Based on Zev Hei TC, licensed under the OFL 1.1.
