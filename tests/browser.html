@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><title>edge cases</title>
+<style>@font-face{font-family:Z;src:url(../dist/ZheheiSansTWFull-Regular.woff2)}
+body{font:24px/1.5 Z;margin:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}div{border:1px solid #ccc}
+small{display:block;font:12px sans-serif;color:#666}</style>
+<div><small>letter-spacing</small><p style="letter-spacing:.1em">姓名：陳怡君 0912-345-678</p></div>
+<div><small>跨標籤</small>姓名：陳<b style="font-weight:400;color:#a00">怡君</b> A1234<i style="font-style:normal">56789</i></div>
+<div><small>直排</small><p style="writing-mode:vertical-rl;height:9em">姓名：陳怡君 0912-345-678</p></div>
+<div><small>canvas</small><canvas id="c" width="320" height="90"></canvas></div>
+<div><small>input</small><input value="姓名：陳怡君 A123456789" style="font:20px Z;width:100%"></div>
+<div><small>ligatures none</small><p style="font-variant-ligatures:none">姓名：陳怡君 0912-345-678</p></div>
+<div><small>optimizeSpeed</small><p style="text-rendering:optimizeSpeed">姓名：陳怡君 0912-345-678</p></div>
+<div><small>nowrap</small><p style="white-space:nowrap">姓名：陳怡君 A123456789</p></div>
+<div><small>keep-all 4em</small><p style="width:4em;word-break:keep-all">姓名：陳怡君</p></div>
+<div><small>keep-all 內文</small><p style="width:11em;word-break:keep-all">昨天下午林志明先生來電，請蔡佩珊小姐回覆，地址是台北市平安路二段100號。</p></div>
+<div><small>nowrap 地址</small><p style="width:7em;white-space:nowrap">台北市大安區平安路二段100號5樓</p></div>
+<div><small>nowrap 手機</small><p style="width:4em;white-space:nowrap">0912-345-678 0912 345 678</p></div>
+<script>document.fonts.load('24px Z','陳').then(()=>{const x=c.getContext('2d');x.font='22px Z';x.textRendering='optimizeLegibility';x.fillText('姓名：陳怡君',4,30);x.fillText('0912-345-678 A123456789',4,70)})</script>

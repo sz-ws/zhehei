@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>遮黑體試打</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@400&family=Onest:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="dist/zhehei.css">
+<style>
+:root{color-scheme:light;--paper:#CED8DA;--ink:#2F2D2D;--mute:#464C4E;--well:#C1CCCF;--card:#D5DEE0;--orange:#D38B55;--hot-deep:#A3441F;--band:#3E4546;--cream:#F4EADA;--faint:rgb(47 45 45/.18);--dash:rgb(47 45 45/.5);
+--serif:"Newsreader","Noto Serif TC",Georgia,serif;--mono:"JetBrains Mono","Noto Sans TC",ui-monospace,monospace;--sans:"Onest","Noto Sans TC",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:3px;text-decoration-thickness:1px}a:hover{color:var(--hot-deep)}
+::selection{background:var(--orange);color:var(--ink)}:focus-visible{outline:2px solid var(--hot-deep);outline-offset:3px}
+h1,h2,h3{font-family:var(--serif);font-weight:400;margin:0;text-wrap:balance}h1{font-size:clamp(38px,5vw,60px);line-height:1.12}h2{font-size:clamp(26px,3vw,34px);line-height:1.25}h3{font-size:21px;line-height:1.35}
+p{margin:0;max-width:40em}figure{margin:0}img{display:block;max-width:100%;height:auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.tag{display:inline-flex;gap:4px}.tag b,.tag i{background:var(--ink);color:var(--paper);font:500 14px/1 var(--mono);padding:8px 10px;font-style:normal}.tag i{padding:8px 6px}
+.meta{font:13px/1.6 var(--mono);color:var(--mute)}.lead{font-size:18px;color:var(--mute)}
+.options{display:flex;gap:4px;flex-wrap:wrap;border:0;margin:0;padding:0}.options legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.options label{position:relative;border:1px solid var(--ink);font:14px/1.5 var(--mono);padding:10px 14px;cursor:pointer}.options label:hover{background:var(--well)}
+.options input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}.options label:has(:checked){background:var(--orange)}.options label:has(:focus-visible){outline:2px solid var(--hot-deep);outline-offset:2px}
+.paper{display:block;width:100%;min-height:12em;field-sizing:content;resize:vertical;white-space:pre;overflow-x:auto;padding:20px;border:1px solid var(--ink);border-radius:0;background:var(--card);color:var(--ink);font:400 clamp(18px,2.4vw,25px)/1.7 "Zhehei Sans TW",sans-serif}
+.paper:focus{outline:2px solid var(--hot-deep);outline-offset:0}
+main{display:grid;gap:28px;max-width:960px;margin:0 auto}
+.top{display:grid;gap:14px;justify-items:start}
+.try{display:grid;gap:10px}
+body[data-mode="tile"] .paper{font-feature-settings:"ss03"}body[data-mode="slim"] .paper{font-feature-settings:"ss04"}body[data-mode="circle"] .paper{font-feature-settings:"ss01"}body[data-mode="alias"] .paper{font-feature-settings:"ss02"}body[data-mode="plain"] .paper{font-feature-settings:"rlig" 0}
+</style>
+</head>
+<body class="band" data-mode="block">
+<main>
+  <div class="top"><span class="tag"><b>遮黑體</b><i>:</i></span><h1>會自行打碼的中文字型</h1><p class="lead">以宙黑體改作，專為台灣的姓名、身分證字號、電話與地址設計。</p></div>
+  <div class="try">
+    <fieldset class="options"><legend>遮蔽樣式</legend><label><input type="radio" name="mode" id="m-block" value="block" checked>墨條</label><label><input type="radio" name="mode" id="m-tile" value="tile">字塊</label><label><input type="radio" name="mode" id="m-slim" value="slim">細條</label><label><input type="radio" name="mode" id="m-circle" value="circle">圈號</label><label><input type="radio" name="mode" id="m-alias" value="alias">化名</label><label><input type="radio" name="mode" id="m-plain" value="plain">原文</label></fieldset>
+    <textarea class="paper" id="paper" wrap="off" aria-label="試打區" spellcheck="false" autocomplete="off">姓名：陳怡君　生日：民國79年5月20日
+身分證字號：A123456789
+手機：0912-345-678　市話：(02)2345-6789 分機 123
+信箱：yichun.chen@example.com
+地址：台北市大安區平安路二段100號5樓之3
+信用卡：4111 1111 1111 1111
+
+昨天林志明先生來電，請蔡佩珊小姐回覆。
+訂單 20261224001、統編 12345678、高雄市、黃金價格照常顯示。
+A123456788 檢查碼不符，不視為身分證。</textarea>
+    <p class="meta">打碼只在畫面上。複製、朗讀與網頁原始碼仍是原文。</p>
+  </div>
+</main>
+<script>document.querySelector("fieldset").addEventListener("change", (e) => { document.body.dataset.mode = e.target.value; });</script>
+</body>
+</html>

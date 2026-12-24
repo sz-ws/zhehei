@@ -1,0 +1,13 @@
+/* 遮黑體 Zhehei Sans TW。規則逐行運作：文字若在姓名或號碼中間折行，該處不會遮蔽。 */
+@font-face { font-family: "Zhehei Sans TW"; src: url("ZheheiSansTWFull-Regular.woff2") format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Zhehei Sans TW"; src: url("ZheheiSansTWFull-Bold.woff2") format("woff2"); font-weight: 700; font-display: block; }
+
+/* 欄位、表格、聊天室名稱：不折行，最可靠 */
+.zhehei { font-family: "Zhehei Sans TW", sans-serif; white-space: nowrap; }
+/* 內文：只在標點與空格折行。號碼內的空格與連字號仍可能斷開，請另加 .zhehei */
+.zhehei-prose { font-family: "Zhehei Sans TW", sans-serif; word-break: keep-all; }
+
+.zhehei-tile { font-feature-settings: "ss03"; }
+.zhehei-slim { font-feature-settings: "ss04"; }
+.zhehei-circle { font-feature-settings: "ss01"; }
+.zhehei-alias { font-feature-settings: "ss02"; }

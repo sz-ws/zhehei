@@ -1,0 +1,8 @@
+.cache/
+dist/desktop/
+dist/*Full-*.ttf
+dist/ZheheiSansTW-Regular.ttf
+dist/ZheheiSansTW-Bold.ttf
+__pycache__/
+.pytest_cache/
+.DS_Store

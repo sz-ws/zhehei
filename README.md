@@ -1,0 +1,124 @@
+<div align="center">
+
+<img src="docs/hero.png" width="860" alt="一盤活字：「陳」之後是兩顆實心黑字塊，後排是 0912 與三顆黑字塊">
+
+# 遮黑體 Zhehei Sans TW
+
+**會自行打碼的中文字型。** 換上字型，姓名、身分證字號、手機、地址即顯示為黑條。無需 JavaScript。
+
+[下載](#下載) · [使用](#使用) · [可變軸](#可變軸) · [限制](#限制) · [English](#english)
+
+<img src="docs/typing.gif" width="860" alt="同一段字同步輸入：上半一般顯示，下半遮黑體將名字、身分證字號、手機與地址換成黑條">
+
+</div>
+
+> [!IMPORTANT]
+> 遮蔽只在畫面上。複製、朗讀、網頁原始碼與 PDF 文字層仍是原文，不可取代資料端的去識別化。
+
+## 打碼項目
+
+| 類型 | 原文 | 顯示 | 判斷方式 |
+|---|---|---|---|
+| 身分證、新式居留證 | A123456789 | A▇▇▇▇▇▇▇▇▇ | 驗算檢查碼，不符者照常顯示 |
+| 16 碼信用卡 | 4111 1111 1111 1111 | ▇▇▇▇ ▇▇▇▇ ▇▇▇▇ 1111 | Luhn 檢查碼 |
+| 手機、市話 | 0912-345-678 | 0912-▇▇▇-▇▇▇ | 含 +886、分機 |
+| 地址 | 平安路二段100號5樓 | ▇▇路▇段▇▇▇號▇樓 | 路段巷弄號樓 |
+| 姓名 | 陳怡君 | 陳▇▇ | 標籤、稱謂、名單、高頻名字 |
+| 生日、帳號、驗證碼 | 生日：79/05/20 | 生日：▇▇/▇▇/▇▇ | 依前方標籤 |
+| 電子郵件 | chen@example.com | ▇▇▇▇@example.com | 保留網域 |
+
+訂單編號、統一編號、日期、「高雄市」「黃金價格」照常顯示。
+
+<img src="docs/context.png" width="860" alt="左欄打碼：林先生、身分證、手機、地址；右欄照常顯示：高雄市政府、檢查碼不符的編號、訂單編號、黃金價格">
+
+## 下載
+
+| 檔案 | 適用 |
+|---|---|
+| `dist/ZheheiSansTW-VF.ttf` | 可變字型，含所有字重、字寬與五種樣式，建議安裝 |
+| `dist/ZheheiSansTWFull-*.woff2` | 網頁用，Regular 與 Bold，搭配 `zhehei.css` |
+| `dist/ZheheiSansTW-*.woff2` | 網頁精簡版，僅常用字。姓名含次常用字時會漏遮，勿用於敏感資料 |
+| Releases 的 `desktop.zip` | 不支援可變字型的軟體用，每種樣式各一家族 |
+
+## 使用
+
+```html
+<link rel="stylesheet" href="dist/zhehei.css">
+
+<td class="zhehei">陳怡君 0912-345-678</td>
+<p class="zhehei-prose zhehei-circle">昨天林志明先生來電。</p>
+```
+
+欄位與號碼用 `zhehei`（不折行），內文用 `zhehei-prose`（只在標點與空格折行）。
+
+| 樣式 | 效果 | class | `MASK` 軸 | 風格組 |
+|---|---|---|---|---|
+| 墨條 | 陳▇▇ | 預設 | 0 | 預設 |
+| 字塊 | 陳■■ | `zhehei-tile` | 1 | `ss03` |
+| 細條 | 陳━━ | `zhehei-slim` | 2 | `ss04` |
+| 圈號 | 陳○○ | `zhehei-circle` | 3 | `ss01` |
+| 化名 | 陳小明 | `zhehei-alias` | 4 | `ss02` |
+
+<img src="docs/styles.png" width="430" alt="五種遮蔽樣式的實際顯示">
+
+顯示原文：`font-feature-settings: "rlig" 0`。
+
+## 可變軸
+
+<img src="docs/axes.gif" width="860" alt="依序調整打碼樣式、字重、字寬與漢字字距">
+
+| 軸 | 範圍 | 預設 | 說明 |
+|---|---|---|---|
+| `MASK` | 0–4 | 0 | 打碼樣式，依序為墨條、字塊、細條、圈號、化名 |
+| `wght` | 200–900 | 400 | 字重 |
+| `wdth` | 75–125 | 100 | 字寬 |
+| `IDSP` | 0–500 | 0 | 漢字字距，以千分之一字身為單位 |
+
+```css
+.name { font-variation-settings: "MASK" 3, "wght" 600, "wdth" 90; }
+```
+
+字型選單內另有 35 個預設項目，命名為 `[樣式] [字重]`，墨條省略樣式名：
+
+- 樣式：`Tile` 字塊、`Slim` 細條、`Circle` 圈號、`Alias` 化名
+- 字重：`ExtraLight` 200、`Light` 300、`Regular` 400、`Medium` 500、`SemiBold` 600、`Bold` 700、`Heavy` 900
+- 例：`Bold`、`Tile Regular`、`Alias Medium`
+
+## 限制
+
+- 身分證字號、手機、地址須輸入完整才會打碼，輸入途中照常顯示。錄影或分享螢幕時，請貼上整段文字，避免逐字輸入。
+- 網頁字型下載完成前，或下載失敗時，瀏覽器會以備用字型顯示原文。敏感頁面請待 `document.fonts.load()` 完成再顯示內容。
+- 規則逐行運作。姓名或號碼在中間折行時，該處不會遮蔽。
+- 句中姓名若無標籤、稱謂或引導字，僅涵蓋詞表內約 1,250 個高頻名字。
+- 收錄 Unicode 基本漢字 20,992 字，不含擴充區罕用字。缺字時改用備用字型顯示，該處不會打碼。請勿以 `unicode-range` 切割字型。
+- canvas 須設定 `ctx.textRendering = "optimizeLegibility"`。
+- 直排時墨條不相連。由遮蔽長度仍可推知字數。
+- 未處理車牌、15 碼與 14 碼信用卡、英文姓名、護照的英文字母、舊式居留證。
+
+## 原理
+
+<img src="docs/logic.png" width="430" alt="連字與遮蔽規則：f 接 i 換成 fi；標籤接姓氏，其後換成黑塊"> <img src="docs/checksum.png" width="430" alt="身分證檢查碼逐位累計餘數，最後為 0 才遮蔽">
+
+規則寫在 OpenType 的 GSUB 表，由排版引擎執行。身分證檢查碼是一部 10 個狀態的狀態機：逐位將「數字＋累計餘數」替換為暫存字符，末位餘數為 0 則遮蔽，否則還原。詞表與規則全部手寫，未經訓練，也未使用真實個資。
+
+遮蔽圖形的尺寸於建置時量自底字：墨條貼齊大寫字高，字塊取「國」的外框，圈號取「一」的粗細，並隨字重與字寬變化。
+
+## 建置
+
+```bash
+pip install -r requirements.txt
+python build.py ZevHeiTC-N-VF.ttf
+pytest tests && python tests/measure.py
+```
+
+底字 `ZevHeiTC-N-VF.ttf` 請自[宙黑體](https://github.com/chiron-fonts/zev-hei-tc)下載。目前的檔案以 SHA-256 `93c83375335bb43cc4846e862d60f8136feb3467a54f730aa2ebd025f36bfcbd` 的版本建置。
+
+## 致謝與授權
+
+以 Tamcy 的[宙黑體 Zev Hei TC](https://github.com/chiron-fonts/zev-hei-tc) 改作，其中含思源黑體與 Mona Sans。構想參考 Cloaked Sans PII。
+
+字型採 [SIL OFL 1.1](dist/OFL.txt)。
+
+## English
+
+Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, cards and emails. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, only about 1,250 common given names are recognised; a value that wraps across lines is not masked; and the original text shows until the web font has loaded. Based on Zev Hei TC, licensed under the OFL 1.1.
