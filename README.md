@@ -135,7 +135,7 @@ pytest tests && python tests/measure.py
 
 ## 致謝與授權
 
-以 Tamcy 的[宙黑體 Zev Hei TC](https://github.com/chiron-fonts/zev-hei-tc) 改作，其中含思源黑體與 Mona Sans。構想參考 Cloaked Sans PII。
+修改自 Tamcy 的[宙黑體 Zev Hei TC](https://github.com/chiron-fonts/zev-hei-tc)，其中含思源黑體與 Mona Sans。構想參考 Cloaked Sans PII。
 
 字型採 [SIL OFL 1.1](dist/OFL.txt)。
 
