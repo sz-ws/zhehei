@@ -38,7 +38,7 @@
 | `dist/ZheheiSansTW-VF.ttf` | 可變字型，含所有字重、字寬與五種樣式，建議安裝 |
 | `dist/ZheheiSansTWFull-*.woff2` | 網頁用，Regular 與 Bold，搭配 `zhehei.css` |
 | `dist/ZheheiSansTW-*.woff2` | 網頁精簡版，僅常用字。姓名含次常用字時會漏遮，勿用於敏感資料 |
-| Releases 的 `desktop.zip` | 不支援可變字型的軟體用，每種樣式各一家族 |
+| [Releases](https://github.com/sz-ws/zhehei/releases/latest) 的 `desktop.zip` | 不支援可變字型的軟體用，每種樣式各一家族 |
 
 ## 使用
 
@@ -137,8 +137,8 @@ pytest tests && python tests/measure.py
 
 修改自 Tamcy 的[宙黑體 Zev Hei TC](https://github.com/chiron-fonts/zev-hei-tc)，其中含思源黑體與 Mona Sans。構想參考 Cloaked Sans PII。
 
-字型採 [SIL OFL 1.1](dist/OFL.txt)。
+`dist/` 與 Releases 內的字型採 [SIL OFL 1.1](dist/OFL.txt)，自行修改後的字型亦須沿用 OFL。其餘程式碼採 [MIT](LICENSE)。
 
 ## English
 
-Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, cards and emails. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, only about 1,250 common given names are recognised; a value that wraps across lines is not masked; and the original text shows until the web font has loaded. To use your own cover instead of the black bar, run `python cover.py your.svg`, or pass a single character. Based on Zev Hei TC, licensed under the OFL 1.1.
+Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, cards and emails. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, only about 1,250 common given names are recognised; a value that wraps across lines is not masked; and the original text shows until the web font has loaded. To use your own cover instead of the black bar, run `python cover.py your.svg`, or pass a single character. Based on Zev Hei TC. The fonts are licensed under the OFL 1.1, the code under MIT.
