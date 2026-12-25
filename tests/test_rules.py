@@ -7,6 +7,7 @@ import uharfbuzz as hb
 
 ROOT = Path(__file__).parent.parent
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
+import data_keys as keys  # noqa: E402
 import data_tw as tw  # noqa: E402
 from rules import ID_LETTER_VALUE, ID_WEIGHTS  # noqa: E402
 from shaping import runs, shape  # noqa: E402
@@ -37,6 +38,29 @@ MASKED = [
     ("4111 1111 1111 1111", "████ ████ ████ 1111"),
     ("4111-1111-1111-1111", "████-████-████-1111"),
     ("5555555555554444", "████████████4444"),
+    ("378282246310005", "███████████0005"),
+    ("3782 822463 10005", "████ ██████ █0005"),
+    ("3714-496353-98431", "████-██████-█8431"),
+    ("30569309025904", "██████████5904"),
+    ("3852 000002 3237", "████ ██████ 3237"),
+    # 標籤後的卡號：打錯或檢查碼不符也整組遮
+    ("卡號：4111 1111 1111 1112", "卡號：████ ████ ████ ████"),
+    ("信用卡號 4111-1111-1111-1112", "信用卡號 ████-████-████-████"),
+    ("信用卡：4111 1111 1111 1112", "信用卡：████ ████ ████ ████"),
+    ("Card number: 4111 1111 1111 1112", "Card number: ████ ████ ████ ████"),
+    ("卡號：4111 1111 1111 1111", "卡號：████ ████ ████ 1111"),
+    # 有效期限、安全碼
+    ("有效期限：12/28", "有效期限：██/██"),
+    ("有效期限 12 / 28", "有效期限 ██ / ██"),
+    ("有效年月：12/2028", "有效年月：██/████"),
+    ("Exp: 01/29", "Exp: ██/██"),
+    ("VALID THRU 12/28", "VALID THRU ██/██"),
+    ("安全碼：123", "安全碼：███"),
+    ("CVV：123", "CVV：███"),
+    ("cvc 1234", "cvc ████"),
+    ("CVV2: 123", "CVV2: ███"),
+    ("4111 1111 1111 1111 12/28 123", "████ ████ ████ 1111 ██/██ ███"),
+    ("378282246310005 12/28", "███████████0005 ██/██"),
     # 標籤後的號碼、生日
     ("生日：79/05/20", "生日：██/██/██"),
     ("出生日期：民國79年5月20日", "出生日期：民國██年█月██日"),
@@ -77,7 +101,9 @@ MASKED = [
 
 UNTOUCHED = [
     "A123456788", "AB12345678", "XA1234567890", "B1234",
-    "4111 1111 1111 1112", "1234567890123456",
+    "4111 1111 1111 1112", "1234567890123456", "378282246310006", "3782 822463 10006", "30569309025905",
+    "有效期限：2026/12/31", "有效期限：12/28/2026", "有效期限：3 天", "期限 12/28", "12/28 123", "信用卡 3 張", "信用卡：2 張",
+    "安全碼 3 碼", "CVV 3 碼", "安全碼：12345", "CVV", "Expo 12/28", "2026/12/24 1234",
     "統一編號 12345678", "訂單編號 20261224001", "2026/12/24", "2026-12-24", "NT$1,234,567",
     "0800-123-456", "撥打 1922", "撥打 110",
     "林先生您好", "陳小姐", "主任林先生",
@@ -96,6 +122,82 @@ def test_masks(text, expected):
 
 @pytest.mark.parametrize("text", UNTOUCHED)
 def test_leaves_alone(text):
+    assert shape(text) == text
+
+
+# 決策樹：詞表裡沒有的名字（合成），出現在一般句子裡
+TREE_NAMES = ["羅翊瑄", "蔡沛蓁", "黃郁翔", "周志翰", "葉秋蓉", "梁詠晴", "朱偉勳", "蘇盈瑩", "范可昕", "江宥勝"]
+
+
+@pytest.mark.parametrize("context", ["昨天{}去台北開會", "主管把文件交給{}簽名", "{}說明天會到", "記者{}報導"])
+@pytest.mark.parametrize("name", TREE_NAMES)
+def test_tree_masks_uncommon_names(name, context):
+    assert name[1:] not in tw.GIVEN_PAIRS
+    assert shape(context.format(name)) == context.format(name[0] + "██")
+
+
+@pytest.mark.parametrize("text", [
+    "萬紫千紅的花園", "江郎才盡", "金枝玉葉", "花團錦簇", "白得發亮", "林志工明天到場", "張文件夾", "高志願服務",
+    "黃金時段的廣告", "周年慶優惠", "何時可以領取", "方便的話請回覆", "石化工業", "江南水鄉", "溫和的天氣",
+    "高雄市政府", "連假前後", "馬上就到", "於是我們決定", "余額不足", "應該如何申請", "許多人喜歡", "程式設計",
+    "華語流行音樂", "林業試驗所", "田園生活", "水電工程行",
+])
+def test_tree_leaves_everyday_text(text):
+    assert shape(text) == text
+
+
+def fake(n: int, alphabet: str = "abcdEFGH1234") -> str:
+    """假金鑰在執行時才拼出來，專案裡不留完整字串，以免觸發金鑰掃描。"""
+    return (alphabet * (n // len(alphabet) + 1))[:n]
+
+
+ALPHABET = {"UPPER": "ABCD2345", "HEX": "abcd1234"}
+KEYS = [(p, f) for f in keys.KEY_FORMATS for p in f.prefixes]
+
+
+@pytest.mark.parametrize("prefix,fmt", KEYS, ids=[p for p, _ in KEYS])
+def test_api_key_prefixes(prefix, fmt):
+    body = fake(fmt.run, ALPHABET.get(fmt.charset, "abcdEFGH1234"))
+    long = body + fake(60, ALPHABET.get(fmt.charset, "abcdEFGH1234"))
+    for lead in ("", "KEY=", "金鑰：", "請用 ", '"', "（"):
+        assert shape(f"{lead}{prefix}{long} ok") == f"{lead}{prefix}{'█' * len(long)} ok"
+    assert shape(prefix + body) == prefix + "█" * len(body)
+    assert shape(prefix + body[:8]) == prefix + body[:8]       # 太短，不是金鑰
+
+
+@pytest.mark.parametrize("text,visible", [
+    ("ghs_" + "123456_" + fake(40) + "." + fake(60) + "." + fake(43), 4),
+    ("eyJ" + fake(33) + "." + "eyJ" + fake(40) + "." + fake(43), 3),
+    ("SG." + fake(22) + "." + fake(43), 3),
+    ("xoxb-1111111111-2222222222-" + fake(24), 5),
+    ("github_pat_" + fake(22) + "_" + fake(59), 11),
+    ("sb_secret_" + fake(22) + "_" + fake(8), 10),
+    ("123456789:AA" + fake(33), 10),
+    ("OPENAI_API_KEY=" + fake(32), 15),
+    ('"api_key": "' + fake(32), 12),
+    ("aws_secret_access_key = " + fake(20) + "/" + fake(10) + "+" + fake(8), 24),
+    ("Authorization: Bearer " + fake(40), 22),
+    ("client_secret: " + fake(30) + "==", 15),
+])
+def test_api_key_shapes(text, visible):
+    assert shape(text) == text[:visible] + "█" * (len(text) - visible)
+    assert shape(text + "。") == text[:visible] + "█" * (len(text) - visible) + "。"
+
+
+def test_webhook_keeps_slashes():
+    text = "https://hooks.slack.com/services/" + "T00000000/B00000000/" + fake(24)
+    assert shape(text) == "https://hooks.slack.com/services/" + "█" * 9 + "/" + "█" * 9 + "/" + "█" * 24
+
+
+@pytest.mark.parametrize("text", [
+    "sk-learn", "sk-1", "sk-ant-api03-", "scikit-learn", "task-proj-" + fake(40), "disk-" + fake(30), "FAQ." + fake(40),
+    "npm_config_registry", "npm_config_registry_authentication_token_value", "hf_hub_download",
+    "pk_live_" + fake(24), "pk_test_" + fake(24), "sb_publishable_" + fake(31),
+    "token", "token: string", "max_tokens = 4096", "API_KEY=process.env.OPENAI_API_KEY", "password: required",
+    "the bearer of this letter", "Asia Pacific", "12:30", "2026-12-25T10:30:00Z", "dapibus",
+    "https://sz.ws/zhehei", "git checkout feat/v1.1-cards-keys", "3f2a9c1e", "secret: ask the front desk",
+])
+def test_ordinary_code_stays_visible(text):
     assert shape(text) == text
 
 
@@ -126,6 +228,15 @@ def test_luhn_agrees_with_reference():
     for _ in range(400):
         n = rng.choice("3456") + "".join(rng.choices("0123456789", k=15))
         assert shape(n) == ("█" * 12 + n[-4:] if luhn_ok(n) else n)
+
+
+@pytest.mark.parametrize("head,length", [("34", 15), ("37", 15), ("36", 14), ("38", 14)])
+def test_short_cards_agree_with_luhn(head, length):
+    rng = random.Random(length)
+    for _ in range(200):
+        n = head + "".join(rng.choices("0123456789", k=length - 2))
+        good = luhn_ok(n.rjust(16, "0"))
+        assert shape(n) == ("█" * (length - 4) + n[-4:] if good else n)
 
 
 def test_styles_are_built_from_masked_output():

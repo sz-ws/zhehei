@@ -4,7 +4,7 @@
 
 # 遮黑體 Zhehei Sans TW
 
-**會自行打碼的中文字型。** 換上字型，姓名、身分證字號、手機、地址即顯示為黑條。無需 JavaScript。
+**會自行打碼的中文字型。** 換上字型，姓名、身分證字號、手機、地址、信用卡與 API key 即顯示為黑條。無需 JavaScript。
 
 [下載](#下載) · [使用](#使用) · [可變軸](#可變軸) · [自訂圖形](#自訂圖形) · [限制](#限制) · [English](#english)
 
@@ -20,16 +20,29 @@
 | 類型 | 原文 | 顯示 | 判斷方式 |
 |---|---|---|---|
 | 身分證、新式居留證 | A123456789 | A▇▇▇▇▇▇▇▇▇ | 驗算檢查碼，不符者照常顯示 |
-| 16 碼信用卡 | 4111 1111 1111 1111 | ▇▇▇▇ ▇▇▇▇ ▇▇▇▇ 1111 | Luhn 檢查碼 |
+| 信用卡 | 4111 1111 1111 1111 | ▇▇▇▇ ▇▇▇▇ ▇▇▇▇ 1111 | 16、15、14 碼，驗算 Luhn 檢查碼。前方有「卡號」時免驗算 |
+| 有效期限、安全碼 | 有效期限：12/28 | 有效期限：▇▇/▇▇ | 依前方標籤，或緊接在卡號之後 |
 | 手機、市話 | 0912-345-678 | 0912-▇▇▇-▇▇▇ | 含 +886、分機 |
 | 地址 | 平安路二段100號5樓 | ▇▇路▇段▇▇▇號▇樓 | 路段巷弄號樓 |
-| 姓名 | 陳怡君 | 陳▇▇ | 標籤、稱謂、名單、高頻名字 |
+| 姓名 | 陳怡君 | 陳▇▇ | 標籤、稱謂、名單、高頻名字，其餘由決策樹判斷 |
 | 生日、帳號、驗證碼 | 生日：79/05/20 | 生日：▇▇/▇▇/▇▇ | 依前方標籤 |
 | 電子郵件 | chen@example.com | ▇▇▇▇@example.com | 保留網域 |
+| API key | sk-ant-（其後 24 碼以上） | sk-ant-▇▇▇▇▇▇▇▇ | 依各廠商的固定開頭，保留開頭 |
 
 訂單編號、統一編號、日期、「高雄市」「黃金價格」照常顯示。
 
 <img src="docs/context.png" width="860" alt="左欄打碼：林先生、身分證、手機、地址；右欄照常顯示：高雄市政府、檢查碼不符的編號、訂單編號、黃金價格">
+
+### API key
+
+共 68 種開頭，格式以各廠商文件為主，文件沒寫長度的參考 gitleaks 與 trufflehog，列於 `src/data_keys.py`：
+
+- AI：OpenAI、Anthropic、Google、OpenRouter、Groq、xAI、NVIDIA、Hugging Face、Replicate、Perplexity
+- 程式碼與套件：GitHub、GitLab、npm、PyPI
+- 雲端與資料庫：AWS、Cloudflare、Vercel、Supabase、DigitalOcean、Databricks
+- 金流、通訊與其他：Stripe、Shopify、Slack、Discord、Telegram、SendGrid、Notion、Figma、Linear、JWT
+
+沒有固定開頭的金鑰，前方須有 `api_key=`、`token:`、`password=`、`Bearer` 等英文名稱，且值的開頭須有連續 16 個以上的英數字、`_` 或 `-`（`Bearer` 後須 20 個）才會打碼。較短的密碼，或前段含 `/ + . ! @` 等符號的值，例如部分 AWS secret，整組照常顯示。`pk_live_` 等可公開的金鑰照常顯示。
 
 ## 下載
 
@@ -38,7 +51,7 @@
 | `dist/ZheheiSansTW-VF.ttf` | 可變字型，含所有字重、字寬與五種樣式，建議安裝 |
 | `dist/ZheheiSansTWFull-*.woff2` | 網頁用，Regular 與 Bold，搭配 `zhehei.css` |
 | `dist/ZheheiSansTW-*.woff2` | 網頁精簡版，僅常用字。姓名含次常用字時會漏遮，勿用於敏感資料 |
-| [Releases](https://github.com/sz-ws/zhehei/releases/latest) 的 `desktop.zip` | 不支援可變字型的軟體用，每種樣式各一家族 |
+| [Releases](https://github.com/sz-ws/zhehei/releases/latest) 的 `desktop.zip` | 全部桌面字型。`variable` 是可變字型，`static` 供不支援可變字型的軟體使用，每種樣式各一家族 |
 
 ## 使用
 
@@ -108,18 +121,22 @@ python cover.py 喵 --name Meow          # 用一個字
 
 - 身分證字號、手機、地址須輸入完整才會打碼，輸入途中照常顯示。錄影或分享螢幕時，請貼上整段文字，避免逐字輸入。
 - 網頁字型下載完成前，或下載失敗時，瀏覽器會以備用字型顯示原文。敏感頁面請待 `document.fonts.load()` 完成再顯示內容。
-- 規則逐行運作。姓名或號碼在中間折行時，該處不會遮蔽。
-- 句中姓名若無標籤、稱謂或引導字，僅涵蓋詞表內約 1,250 個高頻名字。
+- 規則逐行運作。姓名或號碼在中間折行時，該處不會遮蔽。API key 較長，又常在連字號處折行，一折行整組都可能照常顯示，請務必用不折行的 `zhehei`。
+- 漢字與英文字母分段處理。「API 金鑰：」後方若是沒有固定開頭的英數字，不會打碼。
+- 句中姓名若無標籤、稱謂或引導字，詞表內約 1,250 個高頻名字會打碼，其他名字由決策樹判斷，測試時約半數打碼。同一個名字換了前後文，結果可能不同。少數普通詞語會誤判為姓名。
 - 收錄 Unicode 基本漢字 20,992 字，不含擴充區罕用字。缺字時改用備用字型顯示，該處不會打碼。請勿以 `unicode-range` 切割字型。
 - canvas 須設定 `ctx.textRendering = "optimizeLegibility"`。
 - 直排時墨條不相連。由遮蔽長度仍可推知字數。
-- 未處理車牌、15 碼與 14 碼信用卡、英文姓名、護照的英文字母、舊式居留證。
+- 長度或格式不符的 API key 與密碼不會打碼，分享前請目視確認。
+- 未處理車牌、13 碼與 19 碼卡號、英文姓名、護照的英文字母、舊式居留證。
 
 ## 原理
 
 <img src="docs/logic.png" width="430" alt="連字與遮蔽規則：f 接 i 換成 fi；標籤接姓氏，其後換成黑塊"> <img src="docs/checksum.png" width="430" alt="身分證字號的編碼規則：最後一碼是檢查碼，總和除以 10 餘 0 才符合">
 
-規則寫在 OpenType 的 GSUB 表，由排版引擎執行。身分證字號的最後一碼是檢查碼，由前面九碼算出。驗算以一部 10 個狀態的狀態機完成：逐位將「數字＋累計餘數」替換為暫存字符，末位餘數為 0 則遮蔽，否則還原。詞表與規則全部手寫，未經訓練，也未使用真實個資。
+規則寫在 OpenType 的 GSUB 表，由排版引擎執行。身分證字號的最後一碼是檢查碼，由前面九碼算出。驗算以一部 10 個狀態的狀態機完成：逐位將「數字＋累計餘數」替換為暫存字符，末位餘數為 0 則遮蔽，否則還原。信用卡的 Luhn 檢查碼也用同樣的方法驗算。
+
+句中較少見的姓名由一棵決策樹判斷。字型無法做乘法與加法，因此先把每個字依「多像名字」分類，樹的每片葉子再寫成一條「姓＋名一＋名二」的比對規則，並排除橫跨常用詞的組合，例如「林｜文化」。樹由 `tools/train_names.py` 訓練，材料是中文維基百科的隨機條目與公開人物條目的用字頻率。訓練用的姓名為隨機合成，專案與字型都不含真實姓名清單。其餘詞表與規則全部手寫。
 
 遮蔽圖形的尺寸於建置時量自底字：墨條貼齊大寫字高，字塊取「國」的外框，圈號取「一」的粗細，並隨字重與字寬變化。
 
@@ -141,4 +158,4 @@ pytest tests && python tests/measure.py
 
 ## English
 
-Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, cards and emails. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, only about 1,250 common given names are recognised; a value that wraps across lines is not masked; and the original text shows until the web font has loaded. To use your own cover instead of the black bar, run `python cover.py your.svg`, or pass a single character. Based on Zev Hei TC. The fonts are licensed under the OFL 1.1, the code under MIT.
+Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, payment cards (number, expiry date and security code), emails and API keys with known prefixes from about 30 vendors. Short passwords and keys in other formats stay visible, so check before you share. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, about 1,250 common given names are recognised, and a small decision tree compiled into the font catches roughly half of the rest; a value that wraps across lines is not masked, so keep long API keys on one line; and the original text shows until the web font has loaded. To use your own cover instead of the black bar, run `python cover.py your.svg`, or pass a single character. Based on Zev Hei TC. The fonts are licensed under the OFL 1.1, the code under MIT.

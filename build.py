@@ -18,12 +18,13 @@ from fontTools.varLib import instancer
 
 ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT / "src"))
+import data_names  # noqa: E402
 import data_tw  # noqa: E402
 from rules import RuleBuilder  # noqa: E402
 from shapes import MaskShapes  # noqa: E402
 from variable import add_mask_axis, name_axes, switch_rules_by_axis, vary_shapes  # noqa: E402
 
-FAMILY_EN, FAMILY_ZH, VERSION = "Zhehei Sans TW", "遮黑體", "0.2"
+FAMILY_EN, FAMILY_ZH, VERSION = "Zhehei Sans TW", "遮黑體", "1.100"
 # 風格組 → (英文名, 中文名)；桌面版另各出一個字型家族，供沒有風格組選單的軟體使用
 STYLES = {"ss01": ("Circle", "圈號"), "ss02": ("Alias", "化名"), "ss03": ("Tile", "字塊"), "ss04": ("Slim", "細條")}
 WEIGHTS = {"Regular": 400, "Bold": 700}
@@ -54,6 +55,8 @@ def lite_charset() -> set[int]:
                 continue
     words = (data_tw.SURNAMES + data_tw.GIVEN + data_tw.GIVEN_NAMES + data_tw.STOP
              + "".join(data_tw.TITLES + data_tw.NAME_LABELS + data_tw.DIGIT_LABELS + data_tw.COMPOUND_SURNAMES)
+             + "".join(data_tw.CARD_LABELS + data_tw.CARD_LABELS_COLON + data_tw.EXPIRY_LABELS + data_tw.CVV_LABELS)
+             + "".join(part for rule in data_names.RULES for part in rule[:3])
              + "堃喆昇峯犇淼焱鑫麤槿煊燊珺玥瑨暐瑒祤翃頵")
     chars |= {ord(c) for c in words if not c.isspace()}
     chars |= set(range(0x20, 0x17F)) | set(range(0x2010, 0x2028)) | set(range(0x3000, 0x3130)) | {0xA0, 0x25CB}
@@ -188,6 +191,7 @@ def rename(font: TTFont, style: str, lite: bool, variant: tuple[str, str] | None
         name.setName(value, nid, 3, 1, 0x404)
     os2, head = font["OS/2"], font["head"]
     bold = style == "Bold"
+    head.fontRevision = float(VERSION)
     os2.usWeightClass = WEIGHTS[style]
     os2.fsSelection = (os2.fsSelection & ~0b1100001) | (0b100000 if bold else 0b1000000)
     head.macStyle = 1 if bold else 0

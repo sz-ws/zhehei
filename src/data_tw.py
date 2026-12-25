@@ -113,8 +113,17 @@ NAME_LABELS = """
 """.split()
 
 DIGIT_LABELS = """
-帳號 帳戶 匯款帳號 戶號 卡號 健保卡號 健保卡 病歷號 病歷號碼 護照號碼 學號 會員編號 驗證碼 密碼 保單號碼
+帳號 帳戶 匯款帳號 戶號 健保卡號 健保卡 病歷號 病歷號碼 護照號碼 學號 會員編號 驗證碼 密碼 保單號碼
 """.split()
+# 信用卡。中英文標籤分開列：瀏覽器在漢字與拉丁字母交界處切段，規則無法跨越
+CARD_LABELS = ["卡號", "卡片號碼"]
+CARD_LABELS_COLON = ["信用卡", "金融卡", "簽帳卡"]          # 「信用卡 3 張」很常見，須有冒號才算
+CARD_LABELS_EN = ["card number", "card no", "card no.", "card"]
+EXPIRY_LABELS = ["有效期限", "有效期", "有效年月", "有效月年"]
+EXPIRY_LABELS_EN = ["exp", "exp.", "expiry", "expires", "exp date", "expiry date", "expiration date",
+                    "expiration", "valid thru", "good thru"]
+CVV_LABELS = ["安全碼", "背面三碼", "背面末三碼"]
+CVV_LABELS_EN = ["cvv", "cvc", "cvv2", "cvc2", "cvv/cvc", "security code"]
 BIRTH_LABELS = "生日 出生日期 出生年月日 出生 生於".split()
 
 # 不可能出現在名字裡的字（虛詞、行政用語、欄位開頭字）

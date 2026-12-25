@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from itertools import product
 
+import data_keys as keys
+import data_names as model
 import data_tw as tw
 
 DIGITS = "0123456789"
@@ -16,13 +18,14 @@ ID_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 1, 1)
 PARITY = "AB"
 
 BLOCKS = (
-    ["blk.d", "blk.l", "blk.a"]                       # 數字：一般／標籤後／門牌
+    ["blk.d", "blk.l", "blk.a", "blk.c"]              # 數字：一般／標籤後／門牌／信用卡資料
     + [f"blk.e{i}" for i in range(4)]                 # 電子郵件帳號
+    + ["blk.k"]                                       # API key
     + ["blk.n1", "blk.n2", "blk.n3", "blk.q"]         # 名字第 1–3 字／族名
     + ["blk.r1", "blk.r2", "blk.r3", "blk.r4", "blk.r5", "blk.z"]  # 路名、中文數字
 )
-DIGIT_BLOCKS = ["blk.d", "blk.l", "blk.a"]
-LATIN_BLOCKS = [f"blk.e{i}" for i in range(4)]
+DIGIT_BLOCKS = ["blk.d", "blk.l", "blk.a", "blk.c"]
+LATIN_BLOCKS = [*(f"blk.e{i}" for i in range(4)), "blk.k"]
 HAN_BLOCKS = [b for b in BLOCKS if b not in DIGIT_BLOCKS + LATIN_BLOCKS]
 
 
@@ -86,7 +89,7 @@ class RuleBuilder:
         self.define("COLON", self.gs(":：︰"))
         self.define("SP", self.gs(" \u00a0\u3000"))
         self.define("DOT", self.gs("·‧・•"))
-        for block in ("d", "l", "a"):
+        for block in ("d", "l", "a", "c"):
             self.single(f"to_{block}", [("@D", f"blk.{block}")])
 
     # ---- 檢查碼狀態機 ---------------------------------------------------
@@ -151,37 +154,97 @@ class RuleBuilder:
         self.lookup("id_reject", [f"sub {n} by {self.temps[n]};" for n in self.temps if n[:5] in ("tmp.A", "tmp.B")])
 
     def credit_card(self) -> None:
-        """16 碼信用卡，Luhn 正確才遮，保留末四碼。"""
-        plain = " ".join(["@D"] * 15)
-        group = "@D @D @D @SEP @D @D @D @D @SEP @D @D @D @D @SEP @D @D @D @D"
-        first = self.c("23456")
-        self.lookup("cc_start", [
+        """信用卡，Luhn 正確才遮，保留末四碼。"""
+        self._card("cc", self.c("23456"), "", (4, 4, 4, 4))
+        self._card("ax", self.g("3"), self.c("47"), (4, 6, 5))      # 美國運通
+        self._card("dc", self.g("3"), self.c("0689"), (4, 6, 4))    # 大來
+
+    def _card(self, name: str, first: str, second: str, groups: tuple[int, ...]) -> None:
+        """一種卡號長度一組狀態機；second 限定第二碼，groups 是分段寫法。"""
+        length = sum(groups)
+        breaks = [sum(groups[:i]) for i in range(1, len(groups))]
+        digits = [second or "@D", *["@D"] * (length - 2)]           # 第 2 碼起
+        plain = " ".join(digits)
+        group = " ".join(f"@SEP {d}" if pos in breaks else d for pos, d in enumerate(digits, 1))
+        fns = ["x2" if (length - pos) % 2 == 0 else "1" for pos in range(length)]
+        self.lookup(f"{name}_start", [
             f"ignore sub [@D blk.d] {first}';",
             f"ignore sub @D @SEP {first}';",
             f"ignore sub {first}' {plain} @D;",
             f"ignore sub {first}' {group} @D;",
-            f"sub {first}' lookup {self.step('A', 'x2', 0)} {plain};",
-            f"sub {first}' lookup {self.step('A', 'x2', 0)} {group};",
+            f"sub {first}' lookup {self.step('A', fns[0], 0)} {plain};",
+            f"sub {first}' lookup {self.step('A', fns[0], 0)} {group};",
         ])
-        for pos in range(1, 16):
+        for pos in range(1, length):
             par, prev = PARITY[pos % 2], PARITY[(pos + 1) % 2]
-            fn = "x2" if pos % 2 == 0 else "1"
             rules = []
             for s in range(10):
-                step = self.step(par, fn, s)
+                step = self.step(par, fns[pos], s)
                 rules.append(f"sub @S{prev}{s} @D' lookup {step};")
-                if pos in (4, 8, 12):
+                if pos in breaks:
                     rules.append(f"sub @S{prev}{s} @SEP @D' lookup {step};")
-            self.lookup(f"cc_{pos + 1}", rules)
+            self.lookup(f"{name}_{pos + 1}", rules)
         m, k = "@S' lookup s_mask", "@S' lookup s_keep"
-        last = f"{k} {k} {k} @SB0' lookup s_keep"
-        four = " ".join([m] * 4)
-        self.lookup("cc_accept", [
-            f"sub {four} {four} {four} {last};",
-            f"sub {four} @SEP' {four} @SEP' {four} @SEP' {last};",
+        marks = [m] * (length - 4) + [k] * 3 + [f"@S{PARITY[(length - 1) % 2]}0' lookup s_keep"]
+        self.lookup(f"{name}_accept", [
+            f"sub {' '.join(marks)};",
+            "sub " + " ".join(f"@SEP' {x}" if pos in breaks else x for pos, x in enumerate(marks)) + ";",
         ])
-        self.lookup("cc_reject", [f"sub {n} by {self.temps[n]};" for n in self.temps
-                                  if n[:5] in ("tmp.A", "tmp.B")])
+        self.lookup(f"{name}_reject", [f"sub {n} by {self.temps[n]};" for n in self.temps
+                                       if n[:5] in ("tmp.A", "tmp.B")])
+
+    def latin(self, words: str) -> str:
+        """不分大小寫的英文字。"""
+        return " ".join(self.c(ch.lower() + ch.upper()) if ch.isalpha() else self.g(ch) for ch in words)
+
+    def card_details(self) -> None:
+        """標籤後的卡號（不驗算）、有效期限、安全碼，以及緊接在卡號後面的期限與安全碼。"""
+        han = lambda words: [" ".join(self.g(c) for c in w) for w in words]  # noqa: E731
+        eng = lambda words: [self.latin(w) for w in sorted(words, key=len, reverse=True)]  # noqa: E731
+        colon, any_sep = ["@COLON", "@COLON @SP"], ["", "@SP", "@COLON", "@COLON @SP"]
+
+        def after(labels: list[str], seps: list[str]) -> list[str]:
+            return [f"{label} {sep}".strip() for label in labels for sep in seps]
+
+        def before_latin(labels: list[str]) -> list[str]:
+            return [f"ignore sub @LAT {back}" for back in labels]
+
+        # 卡號：第一段至少四碼，之後每段至少三碼才接續
+        en_card = after(eng(tw.CARD_LABELS_EN), colon)
+        heads = after(han(tw.CARD_LABELS), any_sep) + after(han(tw.CARD_LABELS_COLON), colon) + en_card
+        rules = [f"{ig} @D';" for ig in before_latin(en_card)]
+        rules += [f"sub {back} @D' lookup to_c @D @D @D;" for back in heads]
+        rules += ["sub blk.c @D' lookup to_c;", "sub blk.c @SEP @D' lookup to_c @D @D;"]
+        self.lookup("card_label", rules)
+
+        # 有效期限只認「月/年」；「2026/12/31」這種完整日期多半是優惠或證件，不遮
+        slash = self.c("/-／")
+        en_exp = after(eng(tw.EXPIRY_LABELS_EN), any_sep[1:])
+        # 後兩項是剛遮過的卡號，末四碼可見
+        exp_heads = after(han(tw.EXPIRY_LABELS), any_sep) + en_exp + [f"blk.d {n} @SP" for n in (
+            "@D @D @D @D", "@SEP @D @D @D @D")]
+        month = f"{self.c('01')}' lookup to_c @D' lookup to_c"
+        rules = [f"{ig} {self.c('01')}';" for ig in before_latin(en_exp)]
+        for back in exp_heads:
+            for gap in ("", "@SP'"):
+                for years in (4, 2):
+                    year = " ".join(["@D' lookup to_c"] * years)
+                    bare = " ".join(["@D'"] * years)
+                    lead = f"{self.c('01')}' @D' {gap} {slash}' {gap} {bare}"
+                    rules.append(f"ignore sub {back} {lead} [@D {slash[1:-1]}];")
+                    rules.append(f"sub {back} {month} {gap} {slash}' {gap} {year};")
+        self.lookup("card_expiry", rules)
+
+        # 安全碼：恰好三或四碼
+        en_cvv = after(eng(tw.CVV_LABELS_EN), any_sep[1:])
+        cvv_heads = after(han(tw.CVV_LABELS), any_sep) + en_cvv
+        cvv_heads += [f"{slash} blk.c blk.c @SP", "blk.c blk.c blk.c blk.c @SP"]
+        rules = [f"{ig} @D';" for ig in before_latin(en_cvv)]
+        for back in cvv_heads:
+            rules.append(f"ignore sub {back} @D' @D' @D' @D' @D;")
+            for n in (4, 3):
+                rules.append(f"sub {back} " + " ".join(["@D' lookup to_c"] * n) + ";")
+        self.lookup("card_cvv", rules)
 
     # ---- 電話 -----------------------------------------------------------
     def _phone_rules(self, patterns: list[str]) -> list[str]:
@@ -231,6 +294,62 @@ class RuleBuilder:
             f"sub blk.d @SP {ext} @SP @D' lookup to_l;",
             "sub blk.l @D' lookup to_l;",
         ])
+
+    # ---- API key --------------------------------------------------------
+    def api_keys(self) -> None:
+        """認前綴，把後面連續的金鑰字元遮掉；前綴保留，看得出是哪一家的。"""
+        alnum = UPPER + UPPER.lower() + DIGITS
+        sets = {"AN": alnum, "B64U": alnum + "_-", "UPPER": UPPER + DIGITS, "HEX": DIGITS + "abcdefABCDEF",
+                "URL": alnum + "_-/"}
+        for name, chars in sets.items():
+            self.define(f"K_{name}", self.gs(chars))
+        self.lookup("to_k", ["sub [@K_URL " + " ".join(self.gs("+=.~")) + "] by blk.k;"], run=False)
+
+        def spell(prefix: str) -> str:
+            return " ".join(self.g(c) for c in prefix)
+
+        rules = []
+        flat = [(p, f) for f in keys.KEY_FORMATS for p in f.prefixes]
+        for prefix, f in sorted(flat, key=lambda x: -len(x[0])):
+            back, cls = spell(prefix), f"@K_{f.charset}"
+            rules.append(f"ignore sub @K_AN {back} {cls}';")          # task-…、FAQ.…
+            if "." not in prefix:
+                rules.append(f"ignore sub {self.g('_')} {back} {cls}';")
+            rules.append(f"sub {back} {cls}' lookup to_k " + " ".join([cls] * (f.run - 1)) + ";")
+        more = [f"sub blk.k {self.g('.')}' lookup to_k @K_B64U @K_B64U @K_B64U @K_B64U @K_B64U @K_B64U;",
+                "sub blk.k @K_B64U' lookup to_k;"]
+        self.lookup("key_prefix", [*rules, *more])
+        # webhook 網址分段：斜線後面還是金鑰
+        self.lookup("key_url", [f"sub blk.k {self.g('/')} @K_B64U' lookup to_k;", "sub blk.k @K_B64U' lookup to_k;"])
+
+        # Telegram：機器人編號:AA…
+        tail = " ".join(["@K_B64U"] * 30)
+        num = " ".join(["@D"] * 8)
+        self.lookup("key_telegram", [f"sub {num} {self.g(':')} {self.g('A')}' lookup to_k {self.g('A')} {tail};",
+                                     "sub blk.k @K_B64U' lookup to_k;"])
+
+        # 名稱 = 值
+        quotes = self.c("\"'")
+        eq = self.c("=:")
+        rules = []
+        run = " ".join(["@K_B64U"] * (keys.KEY_LABEL_RUN - 1))
+        for label in sorted(keys.KEY_LABELS, key=len, reverse=True):
+            name = self.latin(label)
+            for end in ("", quotes):                                   # JSON 的 "api_key": "…"
+                for sep in (eq, f"{eq} @SP", f"@SP {eq} @SP"):
+                    for q in ("", quotes):
+                        back = " ".join(x for x in (name, end, sep, q) if x)
+                        rules.append(f"ignore sub @LAT {back} @K_B64U';")
+                        rules.append(f"sub {back} @K_B64U' lookup to_k {run};")
+        for word in ("bearer", "bot"):
+            back = f"{self.latin(word)} @SP"
+            rules.append(f"ignore sub @LAT {back} @K_B64U';")
+            rules.append(f"sub {back} @K_B64U' lookup to_k " + " ".join(["@K_B64U"] * (keys.BEARER_RUN - 1)) + ";")
+        joint = self.c("/+.~=")
+        rules += [f"sub blk.k {joint}' lookup to_k [@K_B64U {joint[1:-1]}];",
+                  f"sub blk.k {self.g('=')}' lookup to_k;",
+                  "sub blk.k @K_B64U' lookup to_k;"]
+        self.lookup("key_label", rules)
 
     # ---- 標籤後的號碼、生日 ---------------------------------------------
     def labelled_digits(self) -> None:
@@ -359,7 +478,13 @@ class RuleBuilder:
             self.lookup(f"to_n{n}", [f"sub @HANT by blk.n{n};"], run=False)
             self.define(f"Y{n}", list(tag[f"y{n}"].values()))
         titles = [" ".join(self.g(c) for c in t) for t in sorted(tw.TITLES, key=len, reverse=True)]
-        labels = [" ".join(self.g(c) for c in t) for t in tw.NAME_LABELS]
+        # 標籤先在最後一字做記號，後面的規則只比對記號，不必每個標籤各寫一份。
+        # 規則總數有上限（約七千條），超過時 GSUB 的 16 位元位移不敷使用，無法存檔
+        label_end = {w[-1]: self.temp("nl", w[-1]) for w in tw.NAME_LABELS}
+        self.single("to_nl", [(self.g(c), t) for c, t in label_end.items()])
+        self.define("LABEL", list(label_end.values()))
+        self.lookup("nm_label_on", [f"sub {' '.join(self.g(c) for c in w[:-1])} {self.g(w[-1])}' lookup to_nl;"
+                                    for w in tw.NAME_LABELS])
         colons = ["@COLON", "@COLON @SP"]
 
         # 複姓的首字也可能是單姓（歐、張、范），一律交給複姓規則
@@ -368,25 +493,24 @@ class RuleBuilder:
         # 1. 族名：標籤 + 含間隔號的名字，整個遮
         self.lookup("to_q", ["sub @HANT by blk.q;"], run=False)
         rules = []
-        for label in labels:
-            for sep in colons:
-                for n in range(0, 6):
-                    mid = " ".join(["@HAN"] * n)
-                    rules.append(f"sub {label} {sep} @HAN' lookup to_q {mid} @DOT @HAN;")
+        for sep in colons:
+            for n in range(0, 6):
+                mid = " ".join(["@HAN"] * n)
+                rules.append(f"sub @LABEL {sep} @HAN' lookup to_q {mid} @DOT @HAN;")
         rules += ["sub blk.q @HAN' lookup to_q;", "sub blk.q @DOT @HAN' lookup to_q;"]
         self.lookup("nm_indigenous", rules)
 
         # 2. 標籤後的姓氏
         rules = list(compound_first)
-        for label in labels:
-            for sep in colons:
-                for n, given in ((2, "@ANY @ANY"), (1, "@ANY")):
-                    rules += [f"sub {label} {sep} {self.g(w[0])} {self.g(w[1])}' lookup to_y{n} {given};"
-                              for w in compounds]
-                rules.append(f"sub {label} {sep} @SUR' lookup to_lb;")
-            for sep in ("", "@SP"):
-                rules.append(f"sub {label} {sep} @SUR' lookup to_lb @GIV @GIV;")
+        for sep in colons:
+            for n, given in ((2, "[@ANY @LABEL] [@ANY @LABEL]"), (1, "[@ANY @LABEL]")):
+                rules += [f"sub @LABEL {sep} {self.g(w[0])} {self.g(w[1])}' lookup to_y{n} {given};"
+                          for w in compounds]
+            rules.append(f"sub @LABEL {sep} @SUR' lookup to_lb;")
+        for sep in ("", "@SP"):
+            rules.append(f"sub @LABEL {sep} @SUR' lookup to_lb @GIV @GIV;")
         self.lookup("nm_label", rules)
+        self.single("nm_label_off", [(t, self.g(c)) for c, t in label_end.items()], run=True)
         rules = [f"sub @LB' lookup to_no {t};" for t in titles]
         rules += [f"sub @LB' lookup to_y1 @ANY {t};" for t in titles]
         rules += ["sub @LB' lookup to_y3 @SURC @GIV @GIV;",
@@ -436,11 +560,52 @@ class RuleBuilder:
                  "sub @SUR' lookup to_y2 @GIV @GIV;"]
         self.lookup("nm_isolated", rules)
 
+        # 8. 句中較少見的姓名：決策樹（tools/train_names.py）
+        self._name_tree(tag, any_form, expand)
+
         self.lookup("nm_mask", [
             "sub @Y3 @HANT' lookup to_n1 @HANT' lookup to_n2 @HANT' lookup to_n3;",
             "sub @Y2 @HANT' lookup to_n1 @HANT' lookup to_n2;",
             "sub @Y1 @HANT' lookup to_n1;",
         ])
+
+    def _name_tree(self, tag, any_form, expand) -> None:
+        """先排除橫跨常用詞的組合，再逐條比對樹的葉子。"""
+        surnames = set(self.gs(tw.SURNAMES))
+        self.define("TAGGED", [n for k in ("lb", "y1", "y2", "y3") for n in tag[k].values()])
+
+        # 只列樹用得到的字：若每條都帶「任一漢字」，完整版的 GSUB 會超出 64 KB 位移上限
+        self.define("TREE1", expand(dict.fromkeys(c for rule in model.RULES for c in rule[1])))
+
+        def heads(chars) -> list[str]:
+            return [n for n in self.gs(chars) if n in surnames]
+
+        rules = []
+        for first, nxt in model.VETO_GIVEN.items():
+            if self.has(first) and expand(nxt):
+                rules.append(f"sub @SUR' lookup to_no {self.cls(any_form(first))} {self.cls(expand(nxt))};")
+        for first, nxt in model.VETO_TAIL.items():
+            if self.has(first) and expand(nxt):
+                rules.append(f"sub @SUR' lookup to_no @TREE1 {self.cls(any_form(first))} {self.cls(expand(nxt))};")
+        for sur, nxt in model.VETO_HEAD.items():
+            if heads(sur) and expand(nxt):
+                rules.append(f"sub {self.g(sur)}' lookup to_no {self.cls(expand(nxt))};")
+        for sur, prev in model.VETO_BEFORE.items():
+            if heads(sur) and expand(prev):
+                rules.append(f"sub {self.cls(expand(prev))} {self.g(sur)}' lookup to_no;")
+        self.lookup("nm_words", rules)
+
+        for i, (sur, one, two, before, after) in enumerate(model.RULES, 1):
+            a, b = self.cls(expand(one)), self.cls(expand(two))
+            rules = ["ignore sub @TAGGED @SUR';", "ignore sub @TAGGED @HANT @SUR';"]
+            if before == 0:
+                rules.append(f"ignore sub {self.cls(expand(model.BEFORE_BAD))} @SUR';")
+            if after == 0:
+                rules.append(f"ignore sub @SUR' {a} {b} {self.cls(expand(model.AFTER_BAD))};")
+            back = self.cls(expand(model.BEFORE_GOOD)) if before == 1 else ""
+            ahead = self.cls(expand(model.AFTER_GOOD)) if after == 1 else ""
+            rules.append(f"sub {back} {self.cls(heads(sur))}' lookup to_y2 {a} {b} {ahead};")
+            self.lookup(f"nm_tree{i}", rules)
 
     def restore(self) -> None:
         self.single("restore", self.temps.items(), run=True)
@@ -449,8 +614,8 @@ class RuleBuilder:
     def styles(self) -> dict[str, list[str]]:
         self.lookup("sty_circle", [f"sub {self.cls(HAN_BLOCKS)} by sty.circle;",
                                    f"sub {self.cls(DIGIT_BLOCKS + LATIN_BLOCKS)} by sty.star;"], run=False)
-        fake = {"blk.d": "0", "blk.l": "0", "blk.a": "0", "blk.z": "一",
-                "blk.e0": "o", "blk.e1": "m", "blk.e2": "e", "blk.e3": "d",
+        fake = {"blk.d": "0", "blk.l": "0", "blk.a": "0", "blk.c": "0", "blk.z": "一",
+                "blk.k": "x", "blk.e0": "o", "blk.e1": "m", "blk.e2": "e", "blk.e3": "d",
                 "blk.n1": "小", "blk.n2": "明", "blk.n3": "明", "blk.q": "某",
                 "blk.r1": "安", "blk.r2": "平", "blk.r3": "安", "blk.r4": "平", "blk.r5": "安"}
         self.single("sty_fake", [(b, self.g(c)) for b, c in fake.items()])
@@ -476,8 +641,10 @@ class RuleBuilder:
         self.classes()
         self.define("HAN", self.han)
         self.states()
+        self.api_keys()
         self.national_id()
         self.credit_card()
+        self.card_details()
         self.phones()
         self.labelled_digits()
         self.email()
