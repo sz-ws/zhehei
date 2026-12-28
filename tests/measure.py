@@ -30,11 +30,16 @@ sets = {
     "名用字隨機組合": lambda: rng.choice(tw.COMMON_SURNAMES) + "".join(rng.sample(given, 2)),
     "含次常用字": lambda: rng.choice(tw.COMMON_SURNAMES) + rng.choice(given) + rng.choice(rare),
 }
+two = sorted({p[1] for p in tw.GIVEN_PAIRS})
+sets |= {
+    "複姓": lambda: rng.choice(tw.COMPOUND_SURNAMES) + "".join(rng.sample(given, 2)),
+    "兩字姓名": lambda: rng.choice(tw.COMMON_SURNAMES) + rng.choice(two),
+}
 contexts = {"標籤：": "姓名：{}", "稱謂": "請{}小姐過來", "名單": "{}、", "我是": "我是{}，", "純句中": "昨天{}去台北開會"}
 for sname, gen in sets.items():
     row = []
     for cname, ctx in contexts.items():
         names = [gen() for _ in range(600)]
-        ok = sum(("██" in shape(ctx.format(n))) for n in names)
+        ok = sum(("█" if len(n) == 2 else "██") in shape(ctx.format(n)) for n in names)
         row.append(f"{cname} {ok / 6:.0f}%")
     print(sname, " | ".join(row))

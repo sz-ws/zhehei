@@ -10,6 +10,7 @@ from itertools import product
 import data_keys as keys
 import data_names as model
 import data_tw as tw
+from manual import HIDDEN, ManualMarks
 
 DIGITS = "0123456789"
 UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -34,7 +35,7 @@ BARS = [f"{kind}.{size}.{form}" for kind in ("bar", "slim") for size in "hd" for
 TILES = ["tile.h", "tile.d"]
 
 
-class RuleBuilder:
+class RuleBuilder(ManualMarks):
     def __init__(self, cmap: dict[int, str]):
         self.cmap = cmap
         self.temps: dict[str, str] = {}      # 暫存字符 → 還原後的字符
@@ -453,11 +454,11 @@ class RuleBuilder:
         surnames = [c for c in dict.fromkeys(tw.SURNAMES) if self.has(c)]
         compounds = [w for w in tw.COMPOUND_SURNAMES if self.ok(w)]
         heads = list(dict.fromkeys(surnames + [w[-1] for w in compounds]))
-        tag = {k: {c: self.temp(k, c) for c in heads} for k in ("lb", "no", "y1", "y2", "y3")}
+        tag = {k: {c: self.temp(k, c) for c in heads} for k in ("lb", "no", "cp", "t2", "y1", "y2", "y3")}
 
         def any_form(ch: str) -> list[str]:
             """名字裡的字可能同時是姓氏，且已被標成「非姓氏」。"""
-            return [self.g(ch)] + ([tag["no"][ch]] if ch in heads else [])
+            return [self.g(ch)] + ([tag["no"][ch], tag["t2"][ch]] if ch in heads else [])
 
         def expand(chars) -> list[str]:
             return list(dict.fromkeys(n for c in chars if self.has(c) for n in any_form(c)))
@@ -466,17 +467,26 @@ class RuleBuilder:
         self.define("SUR", self.gs(surnames))
         self.define("SURC", self.gs(tw.COMMON_SURNAMES))
         self.define("GIV", expand(dict.fromkeys(tw.GIVEN)))
-        self.define("ANY", [n for n in self.han if n not in stop] + list(tag["no"].values()))
+        self.define("ANY", [n for n in self.han if n not in stop]
+                    + [t for k in ("no", "t2") for c, t in tag[k].items() if c not in tw.STOP])
         self.define("HANT", ["@HAN", *(t for k in tag for t in tag[k].values())])
         self.define("LB", list(tag["lb"].values()))
         for k in tag:
             src = [(self.g(c), t) for c, t in tag[k].items()]
-            if k.startswith("y") or k == "no":
-                src += [(tag["lb"][c], tag[k][c]) for c in heads]
+            if k in ("no", "t2", "y1", "y2", "y3"):
+                src += [(tag[old][c], tag[k][c]) for old in ("lb", "cp", "t2") if old != k for c in heads]
             self.single(f"to_{k}", src)
         for n in (1, 2, 3):
             self.lookup(f"to_n{n}", [f"sub @HANT by blk.n{n};"], run=False)
             self.define(f"Y{n}", list(tag[f"y{n}"].values()))
+        # 複姓：首字不再當成單姓（歐、張、范），第二字做記號後與單姓共用規則
+        second: dict[str, str] = {}
+        for w in compounds:
+            second[w[1]] = second.get(w[1], "") + w[0]
+        self.define("CP", list(tag["cp"].values()))
+        self.define("HEAD", [*self.gs(surnames), "@CP"])
+        # 手動取消：#! 之後三個字內的姓氏都不算姓氏
+        self.lookup("nm_show", [f"sub hide.show {' '.join(['@HANT'] * n)} @HEAD' lookup to_no;" for n in range(3)])
         titles = [" ".join(self.g(c) for c in t) for t in sorted(tw.TITLES, key=len, reverse=True)]
         # 標籤先在最後一字做記號，後面的規則只比對記號，不必每個標籤各寫一份。
         # 規則總數有上限（約七千條），超過時 GSUB 的 16 位元位移不敷使用，無法存檔
@@ -486,9 +496,6 @@ class RuleBuilder:
         self.lookup("nm_label_on", [f"sub {' '.join(self.g(c) for c in w[:-1])} {self.g(w[-1])}' lookup to_nl;"
                                     for w in tw.NAME_LABELS])
         colons = ["@COLON", "@COLON @SP"]
-
-        # 複姓的首字也可能是單姓（歐、張、范），一律交給複姓規則
-        compound_first = [f"ignore sub {self.g(w[0])}' {self.g(w[1])};" for w in compounds if w[0] in surnames]
 
         # 1. 族名：標籤 + 含間隔號的名字，整個遮
         self.lookup("to_q", ["sub @HANT by blk.q;"], run=False)
@@ -501,7 +508,7 @@ class RuleBuilder:
         self.lookup("nm_indigenous", rules)
 
         # 2. 標籤後的姓氏
-        rules = list(compound_first)
+        rules = [f"ignore sub {self.g(w[0])}' {self.g(w[1])};" for w in compounds if w[0] in surnames]
         for sep in colons:
             for n, given in ((2, "[@ANY @LABEL] [@ANY @LABEL]"), (1, "[@ANY @LABEL]")):
                 rules += [f"sub @LABEL {sep} {self.g(w[0])} {self.g(w[1])}' lookup to_y{n} {given};"
@@ -519,19 +526,21 @@ class RuleBuilder:
                   "sub @LB' lookup to_no;"]
         self.lookup("nm_label_len", rules)
 
+        self.lookup("nm_compound_on", [f"sub {self.cls(self.gs(first))} {self.g(c)}' lookup to_cp;" for c, first in second.items()])
+        self.lookup("nm_compound_off", [f"sub {self.cls(self.gs(first))}' lookup to_no [{tag['cp'][c]} "
+                                        f"{tag['y1'][c]} {tag['y2'][c]}];" for c, first in second.items()])
+
         # 3. 常用詞抑制：高中、黃金、任何……
-        rules = [f"sub {self.g(s)}' lookup to_no {self.c(nxt)};"
+        rules = [f"sub [{self.g(s)} {tag['cp'][s]}]' lookup to_no {self.c(nxt)};"
                  for s, nxt in tw.NOT_SURNAME.items() if s in heads]
         self.lookup("nm_inhibit", rules)
 
         # 4. 姓名 + 稱謂
-        rules = compound_first + [f"ignore sub @SUR' {t};" for t in titles]
+        rules = [f"ignore sub @SUR' {t};" for t in titles]
         rules += [f"ignore sub @HANT @SUR' @SUR {t};" for t in titles]
         for t in titles:
-            rules += [f"sub {self.g(w[0])} {self.g(w[1])}' lookup to_y2 @ANY @ANY {t};" for w in compounds]
-            rules += [f"sub {self.g(w[0])} {self.g(w[1])}' lookup to_y1 @ANY {t};" for w in compounds]
-            rules.append(f"sub @SUR' lookup to_y2 @ANY @ANY {t};")
-            rules.append(f"sub @SUR' lookup to_y1 @ANY {t};")
+            rules.append(f"sub @HEAD' lookup to_y2 @ANY @ANY {t};")
+            rules.append(f"sub @HEAD' lookup to_y1 @ANY {t};")
         self.lookup("nm_title", rules)
 
         # 5. 姓氏 + 高頻名字
@@ -539,11 +548,10 @@ class RuleBuilder:
         for pair in sorted(tw.GIVEN_PAIRS):
             if self.ok(pair):
                 by_first.setdefault(pair[0], []).append(pair[1])
-        rules = [*compound_first, f"ignore sub {self.g('玉')} {self.g('葉')}';"]
+        rules = [f"ignore sub {self.g('玉')} {self.g('葉')}';"]
         for first, seconds in by_first.items():
             ctx = f"{self.cls(any_form(first))} {self.cls(expand(seconds))}"
-            rules.append(f"sub @SUR' lookup to_y2 {ctx};")
-            rules += [f"sub {self.g(w[0])} {self.g(w[1])}' lookup to_y2 {ctx};" for w in compounds]
+            rules.append(f"sub @HEAD' lookup to_y2 {ctx};")
         self.lookup("nm_common", rules)
 
         # 6. 引導字（我是／請／找）＋姓＋名用字
@@ -560,8 +568,8 @@ class RuleBuilder:
                  "sub @SUR' lookup to_y2 @GIV @GIV;"]
         self.lookup("nm_isolated", rules)
 
-        # 8. 句中較少見的姓名：決策樹（tools/train_names.py）
-        self._name_tree(tag, any_form, expand)
+        # 8. 其他姓名：逐字計分（tools/train_names.py）
+        self._name_scores(tag, expand)
 
         self.lookup("nm_mask", [
             "sub @Y3 @HANT' lookup to_n1 @HANT' lookup to_n2 @HANT' lookup to_n3;",
@@ -569,43 +577,84 @@ class RuleBuilder:
             "sub @Y1 @HANT' lookup to_n1;",
         ])
 
-    def _name_tree(self, tag, any_form, expand) -> None:
-        """先排除橫跨常用詞的組合，再逐條比對樹的葉子。"""
-        surnames = set(self.gs(tw.SURNAMES))
+    def _name_scores(self, tag, expand) -> None:
+        """先排除橫跨常用詞的組合，再列出姓、名、前後文的級數相加達到門檻的組合。"""
         self.define("TAGGED", [n for k in ("lb", "y1", "y2", "y3") for n in tag[k].values()])
-
-        # 只列樹用得到的字：若每條都帶「任一漢字」，完整版的 GSUB 會超出 64 KB 位移上限
-        self.define("TREE1", expand(dict.fromkeys(c for rule in model.RULES for c in rule[1])))
+        self.define("SHORT", ["@HEAD", *tag["t2"].values()])
+        stop = {c for c in tw.STOP if c not in tw.GIVEN}
+        open_class = {chr(c) for c in self.cmap if 0x4E00 <= c <= 0x9FFF} - stop      # 沒有列分數的字也可能是名字
 
         def heads(chars) -> list[str]:
-            return [n for n in self.gs(chars) if n in surnames]
+            return [n for c in chars if c in tag["cp"] for n in (self.g(c), tag["cp"][c], tag["t2"][c])]
 
-        rules = []
-        for first, nxt in model.VETO_GIVEN.items():
-            if self.has(first) and expand(nxt):
-                rules.append(f"sub @SUR' lookup to_no {self.cls(any_form(first))} {self.cls(expand(nxt))};")
-        for first, nxt in model.VETO_TAIL.items():
-            if self.has(first) and expand(nxt):
-                rules.append(f"sub @SUR' lookup to_no @TREE1 {self.cls(any_form(first))} {self.cls(expand(nxt))};")
-        for sur, nxt in model.VETO_HEAD.items():
-            if heads(sur) and expand(nxt):
-                rules.append(f"sub {self.g(sur)}' lookup to_no {self.cls(expand(nxt))};")
-        for sur, prev in model.VETO_BEFORE.items():
-            if heads(sur) and expand(prev):
-                rules.append(f"sub {self.cls(expand(prev))} {self.g(sur)}' lookup to_no;")
-        self.lookup("nm_words", rules)
+        def veto(name: str, table: dict[str, str], line) -> None:
+            pairs = [(k, expand(v)) for k, v in table.items()]
+            self.lookup(name, [line(k, self.cls(v)) for k, v in pairs if v and expand(k)])
 
-        for i, (sur, one, two, before, after) in enumerate(model.RULES, 1):
-            a, b = self.cls(expand(one)), self.cls(expand(two))
-            rules = ["ignore sub @TAGGED @SUR';", "ignore sub @TAGGED @HANT @SUR';"]
-            if before == 0:
-                rules.append(f"ignore sub {self.cls(expand(model.BEFORE_BAD))} @SUR';")
-            if after == 0:
-                rules.append(f"ignore sub @SUR' {a} {b} {self.cls(expand(model.AFTER_BAD))};")
-            back = self.cls(expand(model.BEFORE_GOOD)) if before == 1 else ""
-            ahead = self.cls(expand(model.AFTER_GOOD)) if after == 1 else ""
-            rules.append(f"sub {back} {self.cls(heads(sur))}' lookup to_y2 {a} {b} {ahead};")
-            self.lookup(f"nm_tree{i}", rules)
+        # 自我介紹等引導詞後面視同句首：把引導詞的最後一字換成記號，不算漢字
+        intro = {w[-1]: self.temp("in", w[-1]) for w in tw.INTRO}
+        self.single("to_in", [(self.g(c), t) for c, t in intro.items()])
+        self.lookup("nm_intro", [f"sub {self.g(w[0])} {self.g(w[1])}' lookup to_in @HEAD;" for w in tw.INTRO])
+
+        veto("nm_word_before", {k: v for k, v in model.VETO_BEFORE.items()},
+             lambda k, v: f"sub {v} {self.g(k)}' lookup to_no;")
+        veto("nm_word_head", model.VETO_HEAD, lambda k, v: f"sub {self.cls(heads(k)[:2])}' lookup to_no {v};")
+        veto("nm_word_given", model.VETO_GIVEN,
+             lambda k, v: f"sub @HEAD' lookup to_no {self.cls(expand(k))} {v};")
+        # 名二與後文成詞（林芳｜表示）：三字不成立，但仍可能是兩字姓名
+        veto("nm_word_tail", model.VETO_TAIL,
+             lambda k, v: f"sub @HEAD' lookup to_t2 @HANT {self.cls(expand(k))} {v};")
+        self._name_rules("nm_three", "@HEAD", 2, model.THREE_RULES, model.THREE_LEVELS, model.THREE_DEFAULT,
+                         model.THREE_AROUND, tag, expand, open_class)
+        veto("nm_word_short", model.VETO_SHORT, lambda k, v: f"sub {self.cls(heads(k))}' lookup to_no {v};")
+        self.lookup("nm_placeholder", [f"ignore sub {self.c('一二三四五六七八九十兩幾數每這那')} @SHORT';"]
+                    + [f"sub [{self.g(w[0])} {tag['t2'][w[0]]}]' lookup to_y1 {self.g(w[1])};" for w in tw.PLACEHOLDERS])
+        self._name_rules("nm_two", "@SHORT", 1, model.TWO_RULES, model.TWO_LEVELS, model.TWO_DEFAULT,
+                         model.TWO_AROUND, tag, expand, open_class)
+
+    def _name_rules(self, name, head, given, table, levels, default, around, tag, expand, open_class) -> None:
+        surnames = [c for c in tag["cp"] if self.has(c)]
+
+        def at_least(i: int, low: int) -> list[str]:
+            of = {c: k for k, chars in levels[i].items() for c in chars}
+            if i:
+                return expand(sorted(c for c in open_class if of.get(c, default[i]) >= low))
+            plain = [self.g(c) for c in surnames if c in tw.SURNAMES and of.get(c, default[0]) >= low]
+            marks = [tag["t2"][c] for c in surnames if of.get(c, 99) >= low] if head == "@SHORT" else []
+            return plain + marks + list(tag["cp"].values())      # 複姓一望即知，視為最高分
+
+        def outside(side: int, low: int) -> str:
+            """不符合前後文下限的漢字；標點與句子邊界不是漢字，一律符合。"""
+            if low == 0:
+                return self.cls(expand(around[side].get(-1, "")))
+            return f"@{name}_FAR{side}"
+
+        for side in (0, 1):
+            good = set(expand(around[side].get(1, "")))
+            self.define(f"{name}_FAR{side}", [n for n in self.han if n not in good]
+                        + [t for k in tag for t in tag[k].values() if t not in good])
+
+        classes: dict[tuple[int, int], str] = {}
+
+        def match(low: tuple[int, ...], who: str = "") -> str:
+            for i, v in enumerate(low):
+                if (i, v) not in classes:
+                    classes[i, v] = f"{name}_{i}_{len(classes)}"
+                    self.define(classes[i, v], at_least(i, v))
+            names = " ".join(f"@{classes[i, v]}" for i, v in enumerate(low) if i)
+            return f"sub {who or '@' + classes[0, low[0]]}' lookup to_y{given} {names};"
+
+        # 複姓前面固定是自己的首字，不看前文
+        slots = " ".join(["@HANT"] * given)
+        self.lookup(f"{name}_compound", [match(r[2:], "@CP") for r in table if r[1] <= 0])
+        for n, (before, after) in enumerate(sorted({r[:2] for r in table}), 1):
+            rules = ["ignore sub @TAGGED @SHORT';", "ignore sub @TAGGED @HANT @SHORT';"]
+            if before > -1:
+                rules.append(f"ignore sub {outside(0, before)} @SHORT';")
+            if after > -1:
+                rules.append(f"ignore sub @SHORT' {slots} {outside(1, after)};")
+            rules += [match(r[2:]) for r in table if r[:2] == (before, after)]
+            self.lookup(f"{name}{n}", rules)
 
     def restore(self) -> None:
         self.single("restore", self.temps.items(), run=True)
@@ -640,6 +689,7 @@ class RuleBuilder:
     def build(self) -> tuple[str, list[str], dict[str, list[str]], list[str]]:
         self.classes()
         self.define("HAN", self.han)
+        self.manual()
         self.states()
         self.api_keys()
         self.national_id()
@@ -656,4 +706,4 @@ class RuleBuilder:
                *(f"  lookup {n};" for n in self.order), "} rlig;"]
         for tag, lookups in styles.items():
             fea += [f"feature {tag} {{", *(f"  lookup {n};" for n in lookups), f"}} {tag};"]
-        return "\n".join(fea), self.order, styles, list(self.temps)
+        return "\n".join(fea), self.order, styles, list(self.temps) + HIDDEN

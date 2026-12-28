@@ -74,6 +74,8 @@ def shape(text: str, style: str | None = None, reveal: bool = False) -> str:
                 out.append("█")
             elif n.startswith("sty."):
                 out.append("○" if n == "sty.circle" else "*")
+            elif n.startswith("hide."):      # 手動標記的符號，不顯示
+                continue
             elif n.startswith(("tmp.", "blk.")):
                 out.append("�")
             elif n in rev:

@@ -24,7 +24,7 @@
 | 有效期限、安全碼 | 有效期限：12/28 | 有效期限：▇▇/▇▇ | 依前方標籤，或緊接在卡號之後 |
 | 手機、市話 | 0912-345-678 | 0912-▇▇▇-▇▇▇ | 含 +886、分機 |
 | 地址 | 平安路二段100號5樓 | ▇▇路▇段▇▇▇號▇樓 | 路段巷弄號樓 |
-| 姓名 | 陳怡君 | 陳▇▇ | 標籤、稱謂、名單、高頻名字，其餘由決策樹判斷 |
+| 姓名 | 陳怡君 | 陳▇▇ | 標籤、稱謂、名單、高頻名字，其餘逐字計分。含複姓與兩字姓名 |
 | 生日、帳號、驗證碼 | 生日：79/05/20 | 生日：▇▇/▇▇/▇▇ | 依前方標籤 |
 | 電子郵件 | chen@example.com | ▇▇▇▇@example.com | 保留網域 |
 | API key | sk-ant-（其後 24 碼以上） | sk-ant-▇▇▇▇▇▇▇▇ | 依各廠商的固定開頭，保留開頭 |
@@ -32,6 +32,35 @@
 訂單編號、統一編號、日期、「高雄市」「黃金價格」照常顯示。
 
 <img src="docs/context.png" width="860" alt="左欄打碼：林先生、身分證、手機、地址；右欄照常顯示：高雄市政府、檢查碼不符的編號、訂單編號、黃金價格">
+
+### 姓名命中率
+
+<img src="docs/accuracy.png" width="430" alt="姓名命中率長條圖，1.1 版與 1.2 版對照：三字姓名 65% 增為 87%，兩字姓名 2% 增為 82%，複姓 15% 增為 87%">
+
+以 1,365 個訓練時沒看過的公開人名套入維基百科的句子測試，前後沒有「姓名：」等標籤。複姓一列是複姓加上同一批名字。前方有標籤或後方有稱謂時，1.1 版即已近乎全部打碼。
+
+命中率提高，誤遮也變多：日常對話每萬字由 0.7 處增為 3.1 處，多半是外國譯名，例如「羅納德」。
+
+### 手動標記
+
+<img src="docs/marks.png" width="430" alt="手動標記示範：##阿寶## 顯示為黑條，#!陳怡君 照常顯示，符號都不顯示">
+
+字型判斷不出來的內容，例如綽號、英文名、公司名，可在文字裡加符號指定。符號須緊貼文字，全形半形皆可，生效後不顯示。
+
+| 寫法 | 效果 | 顯示 |
+|---|---|---|
+| `##阿寶##` | 強制打碼，最多 30 字 | ▇▇ |
+| `#!陳怡君` | 緊接的姓名、號碼、信箱或地址不打碼 | 陳怡君 |
+| `身分證 #!A123456789!#` | 中文後面接英文字母開頭的內容，結尾另加 `!#` | 身分證 A123456789 |
+
+- 符號仍留在原文，複製或換成其他字型時會出現。
+- `## 標題` 這類 Markdown 語法有空格，照常顯示。
+- 瀏覽器將中文與英文分段排版，跨段的符號互相看不到，因此有以下限制：
+  - 一組 `##` 內請勿中英混寫，應分開標記，例如 `##Kevin####小林##。`。
+  - 前面是英文、後面以中文結尾時，最後的 `##` 之後須再接標點或文字，例如 `OK ##小林##。`，否則不會打碼。
+  - 行內只有單獨一組 `##` 時，前面的文字可能整段打碼；位於行末則符號不顯示。
+  - 英文後面的中文姓名無法以 `#!` 取消。
+- `#!` 遇標點，或「住、在」等字為止。姓名後面直接接地址時，請以標點隔開，否則地址也可能照常顯示。
 
 ### API key
 
@@ -123,7 +152,8 @@ python cover.py 喵 --name Meow          # 用一個字
 - 網頁字型下載完成前，或下載失敗時，瀏覽器會以備用字型顯示原文。敏感頁面請待 `document.fonts.load()` 完成再顯示內容。
 - 規則逐行運作。姓名或號碼在中間折行時，該處不會遮蔽。API key 較長，又常在連字號處折行，一折行整組都可能照常顯示，請務必用不折行的 `zhehei`。
 - 漢字與英文字母分段處理。「API 金鑰：」後方若是沒有固定開頭的英數字，不會打碼。
-- 句中姓名若無標籤、稱謂或引導字，詞表內約 1,250 個高頻名字會打碼，其他名字由決策樹判斷，測試時約半數打碼。同一個名字換了前後文，結果可能不同。少數普通詞語會誤判為姓名。
+- 句中姓名若無標籤、稱謂或引導字，詞表內約 1,250 個高頻名字會打碼，其他名字逐字計分，以訓練時沒看過的公開人名套入維基百科句子測試，三字姓名約 87%、兩字姓名約 82% 會打碼（完整版字型）。同一個名字換了前後文，結果可能不同。少數普通詞語與外國譯名會誤判為姓名。
+- 名字恰好是常用詞，或與後面的字連成詞時，可能漏遮，例如「王明說明天會到」的「明說」。
 - 收錄 Unicode 基本漢字 20,992 字，不含擴充區罕用字。缺字時改用備用字型顯示，該處不會打碼。請勿以 `unicode-range` 切割字型。
 - canvas 須設定 `ctx.textRendering = "optimizeLegibility"`。
 - 直排時墨條不相連。由遮蔽長度仍可推知字數。
@@ -136,7 +166,7 @@ python cover.py 喵 --name Meow          # 用一個字
 
 規則寫在 OpenType 的 GSUB 表，由排版引擎執行。身分證字號的最後一碼是檢查碼，由前面九碼算出。驗算以一部 10 個狀態的狀態機完成：逐位將「數字＋累計餘數」替換為暫存字符，末位餘數為 0 則遮蔽，否則還原。信用卡的 Luhn 檢查碼也用同樣的方法驗算。
 
-句中較少見的姓名由一棵決策樹判斷。字型無法做乘法與加法，因此先把每個字依「多像名字」分類，樹的每片葉子再寫成一條「姓＋名一＋名二」的比對規則，並排除橫跨常用詞的組合，例如「林｜文化」。樹由 `tools/train_names.py` 訓練，材料是中文維基百科的隨機條目與公開人物條目的用字頻率。訓練用的姓名為隨機合成，專案與字型都不含真實姓名清單。其餘詞表與規則全部手寫。
+句中較少見的姓名以計分判斷。每個字依「多像名字」給一個整數分數，姓、名與前後文的分數相加，達到門檻即打碼。字型不會加法，因此先把所有剛好達標的組合列完，各寫成一條比對規則，並排除橫跨常用詞的組合，例如「林｜文化」。姓氏越明確，名字的字越少見也能達標，所以罕見字組成的名字也能打碼。分數由 `tools/train_names.py` 訓練，材料是中文維基百科的隨機條目、公開人物條目的用字頻率，以及 [Common Voice](https://github.com/common-voice/common-voice) 的台灣中文語句（CC0），常用詞參考 jieba（MIT）與 OpenCC（Apache-2.0）的詞典。訓練用的姓名為隨機合成，專案與字型都不含真實姓名清單。其餘詞表與規則全部手寫。
 
 遮蔽圖形的尺寸於建置時量自底字：墨條貼齊大寫字高，字塊取「國」的外框，圈號取「一」的粗細，並隨字重與字寬變化。
 
@@ -158,4 +188,4 @@ pytest tests && python tests/measure.py
 
 ## English
 
-Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, payment cards (number, expiry date and security code), emails and API keys with known prefixes from about 30 vendors. Short passwords and keys in other formats stay visible, so check before you share. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, about 1,250 common given names are recognised, and a small decision tree compiled into the font catches roughly half of the rest; a value that wraps across lines is not masked, so keep long API keys on one line; and the original text shows until the web font has loaded. To use your own cover instead of the black bar, run `python cover.py your.svg`, or pass a single character. Based on Zev Hei TC. The fonts are licensed under the OFL 1.1, the code under MIT.
+Zhehei Sans TW is a Traditional Chinese font that masks Taiwanese personal data as it renders: names, national IDs (checksum-verified), phone numbers, addresses, payment cards (number, expiry date and security code), emails and API keys with known prefixes from about 30 vendors. Short passwords and keys in other formats stay visible, so check before you share. The rules live in the font's GSUB table, so no script is needed. It changes only what is drawn; the underlying text stays intact, so it does not replace real redaction. Numbers and addresses are masked once complete, so digits stay visible while they are being typed. In running text without a label or title, about 1,250 common given names are recognised, and a small scoring model compiled into the font catches most of the rest, including compound surnames and two-character names. Wrap anything else in `##…##` to force a mask, or put `#!` directly before something to leave it visible; a value that wraps across lines is not masked, so keep long API keys on one line; and the original text shows until the web font has loaded. To use your own cover instead of the black bar, run `python cover.py your.svg`, or pass a single character. Based on Zev Hei TC. The fonts are licensed under the OFL 1.1, the code under MIT.
